@@ -4,15 +4,16 @@ import type { EngineInterface, PluginOptions } from 'claude-code'
 import type { Band, CompareMode, Editor, FileDetail, Pair, Run, TestCase, TestFile, View } from '../types'
 import { editHunk, formatHunks } from './lib/diff'
 import { newTestPath } from './lib/pair'
-import { judge, testCommand } from './lib/run'
+import { testCommand } from './lib/run'
 import { dirName, isTestPath, languageOf } from './lib/scan'
 import { askClaude, drawable, gapBefore, newFile, replaceLines, scaffold } from './lib/write'
+import { runOnOld, runTest } from './old'
 import { findRepos, loadRepo, projectOf, topOf } from './repo'
 import { EMPTY_SNAPSHOT, EMPTY_VIEW, PANE } from './state'
 
 // The validator reads each state value off a const of the file that uses it.
 const view = atom({ plugin: 'edge-lens', key: 'view' } as const, EMPTY_VIEW, { shape: 'view-1' })
-const snapshot = atom({ plugin: 'edge-lens', key: 'snapshot' } as const, EMPTY_SNAPSHOT, { shape: 'snapshot-1' })
+const snapshot = atom({ plugin: 'edge-lens', key: 'snapshot' } as const, EMPTY_SNAPSHOT, { shape: 'snapshot-2' })
 const detail = atom({ plugin: 'edge-lens', key: 'detail' } as const, null as FileDetail | null, { shape: 'detail-1' })
 const editor = atom({ plugin: 'edge-lens', key: 'editor' } as const, null as Editor | null, { shape: 'editor-1' })
 const runs = atom({ plugin: 'edge-lens', key: 'runs' } as const, {} as Record<string, Run>, { shape: 'runs-1' })
@@ -71,6 +72,8 @@ export async function refresh($: EngineInterface) {
     const { path } = await read($, view)
     const next = details.has(path) ? path : (loaded.snapshot.files.find(one => details.has(one.path))?.path ?? '')
     await update($, snapshot, () => loaded.snapshot)
+    // Results speak of the code as it was read before; only what still runs stays.
+    await update($, runs, all => Object.fromEntries(Object.entries(all).filter(([, one]) => one.status === 'running')))
     await update($, view, one => ({ ...one, repo: loaded.snapshot.repo, path: next }))
     await update($, detail, () => details.get(next) ?? null)
   } catch (error) {
@@ -286,19 +289,20 @@ export async function runCase($: EngineInterface, one: TestCase, isWholeFile: bo
 
     return
   }
-  const command = argv.join(' ')
-  await put({ status: 'running', command, output: '' })
-  try {
-    const ran = await $.process.run(argv, {
-      cwd: project.dir === '' ? repo : `${repo}/${project.dir}`,
-      env: { CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
-      timeoutMs: 300_000,
-    })
-    const output = drawable(`${ran.stdout}\n${ran.stderr}`).trim()
-    await put({ status: judge(ran.exitCode, output), command, output: output.slice(-4_000) })
-  } catch (error) {
-    await put({ status: 'error', command, output: drawable(messageOf(error)) })
-  }
+  await put({ status: 'running', command: argv.join(' '), output: '' })
+  await put(await runTest($, argv, project.dir === '' ? repo : `${repo}/${project.dir}`))
+}
+
+/** Runs a test on today's code, then on the code from before the change. */
+export async function compareCase($: EngineInterface, one: TestCase) {
+  const { repo, baseRef } = await read($, snapshot)
+  const id = `old:${one.id}`
+  await update($, runs, all => ({ ...all, [id]: { status: 'running' as const, command: '', output: '' } }))
+  await runCase($, one, false)
+  const old: Run = baseRef === ''
+    ? { status: 'error', command: '', output: 'There is no earlier commit to compare with.' }
+    : await runOnOld($, repo, baseRef, one, await projectOf($, repo, one.path), text('testCommand'))
+  await update($, runs, all => ({ ...all, [id]: old }))
 }
 
 /** A file Claude wrote: remembers its repository, and says whether it holds code. */

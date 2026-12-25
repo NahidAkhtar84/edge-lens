@@ -9,7 +9,7 @@ import { EMPTY_SNAPSHOT, EMPTY_VIEW } from './state'
 
 // The validator reads each state value off a const of the file that uses it.
 const view = atom({ plugin: 'edge-lens', key: 'view' } as const, EMPTY_VIEW, { shape: 'view-1' })
-const snapshot = atom({ plugin: 'edge-lens', key: 'snapshot' } as const, EMPTY_SNAPSHOT, { shape: 'snapshot-1' })
+const snapshot = atom({ plugin: 'edge-lens', key: 'snapshot' } as const, EMPTY_SNAPSHOT, { shape: 'snapshot-2' })
 const detail = atom({ plugin: 'edge-lens', key: 'detail' } as const, null as FileDetail | null, { shape: 'detail-1' })
 const editor = atom({ plugin: 'edge-lens', key: 'editor' } as const, null as Editor | null, { shape: 'editor-1' })
 const runs = atom({ plugin: 'edge-lens', key: 'runs' } as const, {} as Record<string, Run>, { shape: 'runs-1' })

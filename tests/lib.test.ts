@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { addedFile, editHunk, formatHunks, parseDiff, splitByOwner } from '../hooks/lib/diff'
 import { casesOf, importsFile, newTestPath, pairUp, relateTests } from '../hooks/lib/pair'
-import { judge, splitCommand, testCommand } from '../hooks/lib/run'
+import { failsToLoad, isTestSupport, judge, onOldCopy, splitCommand, testCommand, verdict } from '../hooks/lib/run'
 import { drawable, replaceLines, scaffold } from '../hooks/lib/write'
 
 const DIFF = `diff --git a/src/cart.py b/src/cart.py
@@ -124,5 +124,33 @@ describe('running', () => {
     expect(judge(4, 'ERROR: not found: a.py::test_x\n\nno tests ran in 0.00s')).toBe('error')
     expect(judge(1, 'FAIL\tdemo/cart [setup failed]')).toBe('error')
     expect(judge(1, '/usr/bin/python3: No module named pytest')).toBe('error')
+  })
+})
+
+describe('old code', () => {
+  test('the copy uses the real packages, with its own code ahead of them', async () => {
+    const moved = onOldCopy(['uv', 'run', 'pytest', '-q', 'a.py'], '/work/api', '/tmp/x/tree/api', '/tmp/x/tree')
+    expect(moved.argv).toEqual(['uv', 'run', '--no-sync', '--project', '/work/api', 'pytest', '-q', 'a.py'])
+    expect(moved.env.PYTHONPATH).toBe('/tmp/x/tree/api:/tmp/x/tree/api/src:/tmp/x/tree')
+    expect(onOldCopy(['.venv/bin/python', '-m', 'pytest'], '/work', '/tmp/t', '/tmp/t').argv[0]).toBe('/work/.venv/bin/python')
+    expect(onOldCopy(['go', 'test', './a'], '/work', '/tmp/t', '/tmp/t')).toEqual({ argv: ['go', 'test', './a'], env: {} })
+  })
+
+  test('only a failed check on the old code counts as a catch', async () => {
+    expect(verdict('passed', 'failed')?.isGood).toBe(true)
+    expect(verdict('passed', 'passed')?.text).toContain('does not test what changed')
+    expect(verdict('failed', 'failed')?.isGood).toBe(false)
+    expect(verdict('passed', 'error')).toBeUndefined()
+    expect(verdict('passed', 'running')).toBeUndefined()
+    expect(failsToLoad("ImportError: cannot import name 'cap'")).toBe(true)
+    expect(failsToLoad('fee_test.go:9:5: undefined: Cap')).toBe(true)
+    expect(failsToLoad('E  assert 50 == 20')).toBe(false)
+  })
+
+  test('tests travel with their fixtures, code does not', async () => {
+    for (const path of ['tests/test_a.py', 'tests/helpers.py', 'conftest.py', 'src/__snapshots__/a.snap']) {
+      expect(isTestSupport(path), path).toBe(true)
+    }
+    expect(isTestSupport('src/cart.py')).toBe(false)
   })
 })

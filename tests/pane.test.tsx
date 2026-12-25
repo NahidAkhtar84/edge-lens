@@ -33,6 +33,9 @@ const world = (on: On) => {
   const versions = new Map([...files.keys()].map(path => [path, 1]))
   const ran: string[][] = []
   const sent: string[] = []
+  /** What the test does in the temporary copy, one entry a run. */
+  const inCopy: string[] = []
+  const commands: string[] = []
   const out = (stdout: string, exitCode = 0) => ({
     value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
   })
@@ -49,12 +52,22 @@ const world = (on: On) => {
   })
   on('process.run', (_, e) => {
     const line = e.argv.join(' ')
+    commands.push(line)
+    if (e.argv[0] === 'mktemp') return out('/tmp/copy.1\n')
+    if (/^(mkdir|tar|rm|ln)$/.test(e.argv[0]!)) return out('')
     if (e.argv[0] !== 'git') {
       ran.push([...e.argv])
+      if (e.init?.cwd?.startsWith('/tmp/copy.1')) {
+        const said = inCopy.shift()!
+
+        return out(said, said.includes('failed') ? 1 : 0)
+      }
 
       return out('1 passed in 0.01s')
     }
     if (line.includes('--show-toplevel')) return out(`${REPO}\n`)
+    if (line.includes('--name-only')) return out('cart.py\0test_cart.py\0')
+    if (line.includes('rev-parse')) return out('abc\n')
     if (line.includes(' diff ')) return out(DIFF)
     if (line.includes('--cached')) return out('cart.py\0test_cart.py\0')
     if (line.includes(' grep ')) return out('test_cart.py\0')
@@ -77,7 +90,7 @@ const world = (on: On) => {
     return { value: { isSet: true, version: now + 1 } }
   })
 
-  return { files, versions, ran, sent }
+  return { files, versions, ran, sent, inCopy, commands }
 }
 
 const start = { cwd: REPO, surface: 'desktop', isInteractive: true } as const
@@ -164,4 +177,33 @@ test('asking Claude sends the case, the code and the test file', async ($, on) =
   expect(sent[0]).toContain('drops nothing twice')
   expect(sent[0]).toContain(`${REPO}/cart.py (drop)`)
   expect(sent[0]).toContain(`${REPO}/test_cart.py`)
+})
+
+test('a test is checked on the old code, and both results show', async ($, on) => {
+  const { inCopy, commands, files } = world(on)
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...PANE(120), surface: 'desktop' })
+  await ui.press({ key: 'refresh' })
+  await ui.press({ key: (await ui.find({ type: 'Button', text: /adds/ }))!.key! })
+  const check = (await ui.find({ type: 'Button', text: 'Check on old code' }))!.key!
+
+  // Fails on the old code, passes in the same copy once today's code is in it.
+  inCopy.push('E assert 1 == 3\n1 failed', '1 passed')
+  await ui.press({ key: check })
+  expect(await ui.find({ type: 'Text', text: /Catches the old behavior/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'New code: passed' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Old code: failed' })).toBeDefined()
+
+  // Fails with today's code too: the copy is at fault, not the old code.
+  inCopy.push('1 failed', '1 failed')
+  await ui.press({ key: check })
+  expect(await ui.find({ type: 'Text', text: /Catches/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Code', text: /Cannot tell/ })).toBeDefined()
+
+  expect(commands.filter(one => one === 'rm -rf /tmp/copy.1')).toHaveLength(2)
+  expect(files.get(`${REPO}/test_cart.py`)).toBe(TESTS)
+
+  // Reading the code again drops results that spoke of the code before.
+  await ui.press({ key: 'refresh' })
+  expect(await ui.find({ type: 'Text', text: /Old code/ })).toBeUndefined()
 })

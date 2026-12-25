@@ -2,10 +2,11 @@ import type { Elements, EngineInterface, RenderElement } from 'claude-code'
 
 import type { Editor, FileDetail, FileSummary, Pair, Run, Snapshot, TestCase, View } from '../types'
 import {
-  ask, attempt, backToWriting, cancel, describe, draftOf, edit, open, preview, refresh, runCase, save, select, setMode, setTyped,
+  ask, attempt, backToWriting, cancel, compareCase, describe, draftOf, edit, open, preview, refresh, runCase, save, select, setMode, setTyped,
   setView, show, writeMyself,
 } from './actions'
 import { isGap } from './lib/pair'
+import { verdict } from './lib/run'
 import { baseName, dirName } from './lib/scan'
 import { drawable } from './lib/write'
 
@@ -359,12 +360,12 @@ function drawPair($: EngineInterface, scene: Scene, detail: FileDetail, pair: Pa
   )
 }
 
-function drawRun($: EngineInterface, { kit: { Box, Text, Code, Progress } }: Scene, run: Run) {
+function drawRun($: EngineInterface, { kit: { Box, Text, Code, Progress } }: Scene, run: Run, title = '') {
   return (
   <Box flexDirection="column">
     {run.status === 'running'
-      ? <Progress label="Running" />
-      : <Text color={RUN_LOOK[run.status].color}>{RUN_LOOK[run.status].label}</Text>}
+      ? <Progress label={title === '' ? 'Running' : `${title}: running`} />
+      : <Text>{title === '' ? '' : `${title}: `}<Text color={RUN_LOOK[run.status].color}>{RUN_LOOK[run.status].label}</Text></Text>}
     {run.command !== '' && <Text dimColor size="footnote" mono>{drawable(run.command)}</Text>}
     {run.status !== 'passed' && run.output !== '' && <Code source={run.output} language="text" />}
   </Box>
@@ -376,6 +377,8 @@ function drawCase($: EngineInterface, scene: Scene, one: TestCase, pairId: strin
   const key = `${pairId}|${one.id}`
   const isOpen = view.openCase === one.id
   const run = runs[one.id]
+  const old = runs[`old:${one.id}`]
+  const says = run !== undefined && old !== undefined ? verdict(run.status, old.status) : undefined
   const whole = runs[`file:${one.path}`]
   const isEdited =
     editor?.kind === 'edit' && editor.pairId === pairId && editor.testPath === one.path && editor.startLine === one.startLine
@@ -408,10 +411,15 @@ function drawCase($: EngineInterface, scene: Scene, one: TestCase, pairId: strin
           <Box flexDirection="row" flexWrap="wrap" gap={1}>
             <Button key={`run:${key}`} label="Run" variant="primary" onPress={() => { void attempt($, () => runCase($, one, false)) }} />
             <Button key={`runfile:${key}`} label="Run whole file" onPress={() => { void attempt($, () => runCase($, one, true)) }} />
+            <Button key={`old:${key}`} label="Check on old code" onPress={() => { void attempt($, () => compareCase($, one)) }} />
             <Button key={`copy:${key}`} label="Copy as new case" onPress={() => attempt($, () => edit($, one, pairId, true))} />
             <Button key={`edit:${key}`} label="Edit" onPress={() => attempt($, () => edit($, one, pairId, false))} />
           </Box>
-          {run !== undefined && drawRun($, scene, run)}
+          {says !== undefined && (
+            <Text weight="semibold" color={says.isGood === undefined ? 'warning' : says.isGood ? 'success' : 'error'}>{says.text}</Text>
+          )}
+          {run !== undefined && drawRun($, scene, run, old === undefined ? '' : 'New code')}
+          {old !== undefined && drawRun($, scene, old, 'Old code')}
           {whole !== undefined && (
             <Box flexDirection="column">
               <Text dimColor size="caption">Whole file</Text>

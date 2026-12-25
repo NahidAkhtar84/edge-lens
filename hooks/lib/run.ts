@@ -1,5 +1,5 @@
 import type { Run, TestCase } from '../../types'
-import { languageOf } from './scan'
+import { isTestPath, languageOf } from './scan'
 
 export type Project = {
   /** Folder the runner starts in, relative to the repository ('' for its root). */
@@ -85,3 +85,45 @@ export const judge = (exitCode: number, output: string): Run['status'] => {
     ? 'error'
     : 'failed'
 }
+
+/** Test files and what they lean on: fixtures, snapshots, conftest. */
+export const isTestSupport = (path: string): boolean =>
+  isTestPath(path) ||
+  /(^|\/)(tests?|__tests__|__mocks__|__snapshots__|testdata|fixtures)\//.test(path) ||
+  /(^|\/)conftest\.py$/.test(path)
+
+/** The same command for a copy of the project, still using the real one's installed packages. */
+export const onOldCopy = (
+  argv: readonly string[],
+  project: string,
+  copy: string,
+  root: string,
+): { argv: string[]; env: Record<string, string> } => {
+  const [first, ...rest] = argv
+  const moved =
+    first === 'uv' ? ['uv', 'run', '--no-sync', '--project', project, ...rest.slice(1)]
+      : first === 'poetry' ? ['poetry', '--project', project, ...rest]
+        : first === '.venv/bin/python' ? [`${project}/.venv/bin/python`, ...rest]
+          : [...argv]
+  const isPython = rest.includes('pytest')
+
+  return {
+    argv: moved,
+    // Ahead of site-packages, where an editable install points at today's code.
+    env: isPython
+      ? { PYTHONPATH: [...new Set([copy, `${copy}/src`, root])].join(':'), PYTHONDONTWRITEBYTECODE: '1' }
+      : {},
+  }
+}
+
+/** Whether the test never got to run its checks: a name or file is missing. */
+export const failsToLoad = (output: string): boolean =>
+  /\b(ImportError|ModuleNotFoundError|NameError|AttributeError: (module|type object))\b|Cannot find module|Failed to resolve import|is not a function|is not a constructor|\bundefined: \w|\[build failed\]|has no field or method|could not compile/.test(output)
+
+/** What a test's two results say about it. */
+export const verdict = (now: Run['status'], old: Run['status']): { text: string; isGood?: boolean } | undefined =>
+  now === 'running' || old === 'running' || now === 'error' ? undefined
+    : now === 'failed' ? { text: 'It fails on the new code, so fix that first.', isGood: false }
+      : old === 'failed' ? { text: 'Catches the old behavior: it fails on the old code and passes on the new.', isGood: true }
+        : old === 'passed' ? { text: 'Passes on both, so it does not test what changed.' }
+          : undefined

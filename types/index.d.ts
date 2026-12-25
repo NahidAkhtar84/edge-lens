@@ -68,6 +68,8 @@ export type Snapshot = {
   repo: string
   repos: { path: string; label: string }[]
   base: string
+  /** The commit "old code" means, '' where there is none. */
+  baseRef: string
   files: FileSummary[]
   message: string
 }

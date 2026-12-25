@@ -219,7 +219,8 @@ export async function loadRepo(
 
   return {
     snapshot: {
-      status: 'ready', repo, repos, base: base.label, files: files.slice(0, 400),
+      status: 'ready', repo, repos, base: base.label,
+      baseRef: base.ref === EMPTY_TREE ? '' : base.ref, files: files.slice(0, 400),
       message: messages.join(' '),
     },
     details,

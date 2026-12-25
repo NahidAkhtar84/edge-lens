@@ -7,5 +7,5 @@ export const EMPTY_VIEW: View = {
   showOther: false, side: 'code',
 }
 export const EMPTY_SNAPSHOT: Snapshot = {
-  status: 'idle', repo: '', repos: [], base: '', files: [], message: '',
+  status: 'idle', repo: '', repos: [], base: '', baseRef: '', files: [], message: '',
 }
