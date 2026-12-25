@@ -1,5 +1,6 @@
 {
   "name": "edge-lens",
+  "description": "Edge Lens, a Claude Code pane that shows changed code beside its regression tests.",
   "owner": { "name": "Nahid Ibne Akhtar" },
   "plugins": [
     {

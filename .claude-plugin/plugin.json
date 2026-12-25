@@ -1,11 +1,14 @@
 {
   "name": "edge-lens",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Every changed function next to the regression tests that cover it. See the gaps, add edge cases, run them.",
   "author": { "name": "Nahid Ibne Akhtar" },
+  "homepage": "https://github.com/NahidAkhtar84/edge-lens",
+  "repository": "https://github.com/NahidAkhtar84/edge-lens",
   "license": "MIT",
   "keywords": ["tests", "regression", "diff", "review", "edge-cases"],
   "types": "./types/index.d.ts",
+  "network": { "hosts": [] },
   "userConfig": {
     "baseBranch": {
       "type": "string",
