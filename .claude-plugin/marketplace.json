@@ -1,0 +1,11 @@
+{
+  "name": "edge-lens",
+  "owner": { "name": "Nahid Ibne Akhtar" },
+  "plugins": [
+    {
+      "name": "edge-lens",
+      "source": "./",
+      "description": "Every changed function next to the regression tests that cover it. See the gaps, add edge cases, run them."
+    }
+  ]
+}

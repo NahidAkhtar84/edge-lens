@@ -1,0 +1,29 @@
+{
+  "name": "edge-lens",
+  "version": "0.1.0",
+  "description": "Every changed function next to the regression tests that cover it. See the gaps, add edge cases, run them.",
+  "author": { "name": "Nahid Ibne Akhtar" },
+  "license": "MIT",
+  "keywords": ["tests", "regression", "diff", "review", "edge-cases"],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "baseBranch": {
+      "type": "string",
+      "title": "Base branch",
+      "description": "Branch that \"Whole branch\" compares with. Empty: detected from origin/HEAD, then main, master, develop.",
+      "default": ""
+    },
+    "testCommand": {
+      "type": "string",
+      "title": "Test command",
+      "description": "Overrides the detected test command. {file} is the test file, {name} the test's name. Example: docker compose exec -T api pytest {file} -k {name}",
+      "default": ""
+    },
+    "showBand": {
+      "type": "boolean",
+      "title": "Show the summary above the prompt",
+      "description": "After Claude edits code, show how many changed functions no test mentions.",
+      "default": true
+    }
+  }
+}
